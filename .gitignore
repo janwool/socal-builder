@@ -1,0 +1,15 @@
+node_modules
+dist
+.next
+.turbo
+.env
+.env.local
+packages/db/.env
+packages/db/prisma/*.db
+packages/db/prisma/*.db-journal
+packages/db/prisma/*.db-wal
+packages/db/prisma/*.db-shm
+coverage
+playwright/.cache
+*.log
+.DS_Store

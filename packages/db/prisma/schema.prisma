@@ -1,0 +1,328 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Platform {
+  facebook
+  reddit
+  tiktok
+  x
+}
+
+enum ActionType {
+  collect
+  draft_post
+  publish_post
+  draft_comment
+  publish_comment
+  like
+  follow
+  repost
+  direct_message
+  collect_metrics
+}
+
+enum AutomationDecision {
+  auto
+  review
+  block
+  suggest_only
+}
+
+enum AutomationLevel {
+  collect_only
+  draft_only
+  review_first
+  low_risk_auto
+  full_auto
+}
+
+enum RiskLevel {
+  low
+  medium
+  high
+  critical
+}
+
+enum ContentStatus {
+  discovered
+  idea_scored
+  drafted
+  risk_checked
+  review_required
+  approved
+  scheduled
+  executing
+  published
+  failed
+  blocked
+  archived
+}
+
+enum JobStatus {
+  pending
+  running
+  succeeded
+  failed
+  paused
+  blocked
+  review_required
+}
+
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+}
+
+model Matrix {
+  id                  String               @id @default(cuid())
+  name                String
+  theme               String
+  language            String               @default("en")
+  targetMarkets       Json                 @default("[]")
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  personas            Persona[]
+  accounts            PlatformAccount[]
+  policies            AutomationPolicy[]
+  contentSources      ContentSource[]
+}
+
+model Persona {
+  id                  String               @id @default(cuid())
+  matrixId            String?
+  matrix              Matrix?              @relation(fields: [matrixId], references: [id], onDelete: SetNull)
+  name                String
+  roleDescription     String
+  identityBoundary    String
+  voiceProfile        String
+  interests           Json                 @default("[]")
+  avoidTopics         Json                 @default("[]")
+  stableOpinions      Json                 @default("[]")
+  memorySummary       String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  accounts            PlatformAccount[]
+  postDrafts          PostDraft[]
+  commentOpportunities CommentOpportunity[]
+  commentDrafts       CommentDraft[]
+  reviewTasks         ReviewTask[]
+  executionJobs       ExecutionJob[]
+}
+
+model PlatformAccount {
+  id                  String               @id @default(cuid())
+  personaId           String
+  persona             Persona              @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  matrixId            String?
+  matrix              Matrix?              @relation(fields: [matrixId], references: [id], onDelete: SetNull)
+  platform            Platform
+  handle              String
+  automationLevel     AutomationLevel      @default(review_first)
+  riskLevel           RiskLevel            @default(medium)
+  healthStatus        String               @default("new")
+  isNew               Boolean              @default(true)
+  dailyActionCount    Int                  @default(0)
+  hourlyActionCount   Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  policies            AutomationPolicy[]
+  contentSources      ContentSource[]
+  postDrafts          PostDraft[]
+  commentOpportunities CommentOpportunity[]
+  commentDrafts       CommentDraft[]
+  reviewTasks         ReviewTask[]
+  executionJobs       ExecutionJob[]
+  sessions            PlatformSession[]
+  riskEvents          RiskEvent[]
+  metricSnapshots     MetricSnapshot[]
+
+  @@unique([platform, handle])
+}
+
+model AutomationPolicy {
+  id                  String               @id @default(cuid())
+  accountId           String?
+  account             PlatformAccount?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  matrixId            String?
+  matrix              Matrix?              @relation(fields: [matrixId], references: [id], onDelete: Cascade)
+  actionSettings      Json
+  dailyLimits         Json
+  hourlyLimits        Json
+  activeWindow        Json?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model ContentSource {
+  id                  String               @id @default(cuid())
+  matrixId            String?
+  matrix              Matrix?              @relation(fields: [matrixId], references: [id], onDelete: SetNull)
+  accountId           String?
+  account             PlatformAccount?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  type                String
+  platform            Platform?
+  value               String
+  enabled             Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  contentIdeas        ContentIdea[]
+}
+
+model ContentIdea {
+  id                  String               @id @default(cuid())
+  sourceId            String?
+  source              ContentSource?       @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  topic               String
+  summary             String
+  targetPlatforms     Json                 @default("[]")
+  matchedPersonaIds   Json                 @default("[]")
+  trendScore          Int                  @default(0)
+  relevanceScore      Int                  @default(0)
+  freshnessScore      Int                  @default(0)
+  controversyScore    Int                  @default(0)
+  riskScore           Int                  @default(0)
+  suggestedAngle      String
+  status              ContentStatus        @default(discovered)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  postDrafts          PostDraft[]
+}
+
+model PostDraft {
+  id                  String               @id @default(cuid())
+  platform            Platform
+  personaId           String
+  persona             Persona              @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  accountId           String
+  account             PlatformAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  ideaId              String?
+  idea                ContentIdea?         @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  body                String
+  mediaSuggestions    Json                 @default("[]")
+  usedSources         Json                 @default("[]")
+  riskScore           Int                  @default(0)
+  status              ContentStatus        @default(drafted)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model CommentOpportunity {
+  id                  String               @id @default(cuid())
+  platform            Platform
+  accountId           String
+  account             PlatformAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  personaId           String
+  persona             Persona              @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  sourceUrl           String
+  topic               String
+  contextSummary      String
+  personaFitScore     Int                  @default(0)
+  conversationValueScore Int               @default(0)
+  riskScore           Int                  @default(0)
+  freshnessScore      Int                  @default(0)
+  expectedVisibility  Int                  @default(0)
+  recommendedAction   AutomationDecision   @default(review)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  commentDrafts       CommentDraft[]
+}
+
+model CommentDraft {
+  id                  String               @id @default(cuid())
+  opportunityId       String
+  opportunity         CommentOpportunity   @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  platform            Platform
+  personaId           String
+  persona             Persona              @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  accountId           String
+  account             PlatformAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  body                String
+  commentType         String
+  usedSources         Json                 @default("[]")
+  riskScore           Int                  @default(0)
+  status              ContentStatus        @default(drafted)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model ReviewTask {
+  id                  String               @id @default(cuid())
+  accountId           String
+  account             PlatformAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  personaId           String
+  persona             Persona              @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  platform            Platform
+  actionType          ActionType
+  payload             Json
+  riskScore           Int                  @default(0)
+  reasons             Json                 @default("[]")
+  status              ReviewStatus         @default(pending)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model ExecutionJob {
+  id                  String               @id @default(cuid())
+  platform            Platform
+  accountId           String
+  account             PlatformAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  personaId           String
+  persona             Persona              @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  actionType          ActionType
+  payload             Json
+  riskScore           Int                  @default(0)
+  policyDecision      AutomationDecision
+  status              JobStatus            @default(pending)
+  retryCount          Int                  @default(0)
+  errorType           String?
+  evidenceSnapshot    String?
+  auditReason         String
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model PlatformSession {
+  id                  String               @id @default(cuid())
+  accountId           String
+  account             PlatformAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  profilePath         String
+  loginStatus         String               @default("unknown")
+  riskFlags           Json                 @default("[]")
+  lastHealthCheckAt   DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model RiskEvent {
+  id                  String               @id @default(cuid())
+  accountId           String?
+  account             PlatformAccount?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  platform            Platform?
+  eventType           String
+  severity            RiskLevel
+  message             String
+  createdAt           DateTime             @default(now())
+}
+
+model MetricSnapshot {
+  id                  String               @id @default(cuid())
+  accountId           String
+  account             PlatformAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  platform            Platform
+  targetId            String
+  impressions         Int?
+  likes               Int?
+  replies             Int?
+  reposts             Int?
+  saves               Int?
+  clicks              Int?
+  followersDelta      Int?
+  capturedAt          DateTime             @default(now())
+}
